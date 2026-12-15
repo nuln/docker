@@ -1,7 +1,7 @@
 # frpc 和 frps 都装进镜像，启动哪个由 entrypoint 的参数（compose 的 command）决定。
 # 版本 pin 在这里，升级改这一个数字。
 ARG ALPINE_VERSION=3.22
-ARG FRP_VERSION=0.71.0
+ARG FRP_VERSION=0.72.1
 ARG UPX_VERSION=5.2.1
 
 # ---- 构建阶段：下载 + 校验 + 压缩。工具链不进最终镜像 ----

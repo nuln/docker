@@ -27,7 +27,7 @@ docker run -d --name frps \
   -v /path/to/frp/conf:/etc/frp:ro \
   -e TZ=Asia/Shanghai \
   --restart unless-stopped \
-  ghcr.io/nuln/frp:0.71.0 frps
+  ghcr.io/nuln/frp:0.72.1 frps
 ```
 
 ```bash
@@ -36,7 +36,7 @@ docker run -d --name frpc \
   -v /path/to/frp/conf:/etc/frp:ro \
   -e TZ=Asia/Shanghai \
   --restart unless-stopped \
-  ghcr.io/nuln/frp:0.71.0 frpc
+  ghcr.io/nuln/frp:0.72.1 frpc
 ```
 
 配置放在宿主机的 `/path/to/frp/conf/` 里，容器读 `/etc/frp/frps.toml` 或 `/etc/frp/frpc.toml`。可参考 [frp 官方示例](https://github.com/fatedier/frp/tree/dev/conf)。
@@ -86,7 +86,7 @@ docker build -t frp:local frp
 ```
 
 ```
-ghcr.io/nuln/frp:0.71.0    # 版本 tag
+ghcr.io/nuln/frp:0.72.1    # 版本 tag
 ghcr.io/nuln/frp:latest    # 跟随最新一次构建
 ```
 
@@ -128,8 +128,8 @@ docker inspect -f '{{.State.Health.Status}}' frps
 
 ```bash
 # 校验配置，不启动
-docker run --rm -v /path/to/frp/conf:/etc/frp:ro ghcr.io/nuln/frp:0.71.0 frps verify -c /etc/frp/frps.toml
-docker run --rm -v /path/to/frp/conf:/etc/frp:ro ghcr.io/nuln/frp:0.71.0 frpc verify -c /etc/frp/frpc.toml
+docker run --rm -v /path/to/frp/conf:/etc/frp:ro ghcr.io/nuln/frp:0.72.1 frps verify -c /etc/frp/frps.toml
+docker run --rm -v /path/to/frp/conf:/etc/frp:ro ghcr.io/nuln/frp:0.72.1 frpc verify -c /etc/frp/frpc.toml
 
 docker logs -f frps
 docker restart frps                                  # token / 端口改动必须重启
