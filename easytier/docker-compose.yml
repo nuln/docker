@@ -1,0 +1,23 @@
+services:
+  easytier:
+    image: ghcr.io/nuln/easytier:latest
+    container_name: easytier
+    hostname: easytier
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      - TZ=Asia/Shanghai
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - /etc/machine-id:/etc/machine-id:ro
+      # 如使用配置文件启动，挂载配置目录并将 command 改为 -c /etc/easytier/config.toml
+      # - ./config:/etc/easytier:ro
+    command: >
+      --network-name your-network-name
+      --network-secret your-network-secret
+      -p tcp://public.easytier.cn:11010
+      -d
