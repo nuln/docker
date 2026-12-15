@@ -10,15 +10,14 @@ A unified Docker image build repository containing multiple **self-contained sub
 | `icloud/` | `ghcr.io/nuln/icloud` | Encrypted-credential iCloud backup (based on mandarons/icloud-docker) |
 | `frp/` | `ghcr.io/nuln/frp` | Single image with both binaries: `frpc` + `frps`, one role per container, selected by `command` alone. Static binaries on alpine, UPX-compressed (37MB). One script only — it starts the requested role and serves the container `HEALTHCHECK` as a built-in subcommand. Config errors are reported by frp itself. Image-building code only, no config templates |
 | `easytier/` | `ghcr.io/nuln/easytier` | Multi-arch (`linux/amd64` + `linux/arm64`) EasyTier image on Alpine (`tini` + `tzdata` + `ca-certificates`), bundling `easytier-core`, `easytier-cli`, `easytier-web`, and `easytier-web-embed`. CI resolves the latest stable release and tags both `<version>` and `latest` |
-| `pi.dev/` | `ghcr.io/nuln/pi.dev` | Pi coding agent container: Node 24 + s6-overlay, 14 curated plugins baked into the image layer (wire-plugins writes absolute-path settings.json on first boot) + Web UI autostart + on-demand toolchains |
 
 Each sub-project directory has its own documentation describing config, usage, and development notes.
 
 ## CI rules (important)
 
 - **Workflow location**: only under the repo root `.github/workflows/`; a `.github` directory inside a sub-directory is not scanned/executed by GitHub Actions.
-- **Naming rule**: `<sub-project>.yml` (e.g. `caddy.yml`, `pi.dev.yml`).
-- **Trigger isolation**: each workflow filters by `paths` (e.g. `pi.dev/**`) so it only builds when the corresponding sub-project changes, with no interference between them.
+- **Naming rule**: `<sub-project>.yml` (e.g. `caddy.yml`, `frp.yml`).
+- **Trigger isolation**: each workflow filters by `paths` (e.g. `frp/**`) so it only builds when the corresponding sub-project changes, with no interference between them.
 - **Multi-arch**: uniformly `linux/amd64` + `linux/arm64` (`QEMU` + `buildx`).
 - **Push target**: `ghcr.io/nuln/<sub-project>`, tagged `latest` + version.
 - **Auth**: `GITHUB_TOKEN` (no extra secret needed).
