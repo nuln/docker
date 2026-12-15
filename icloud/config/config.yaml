@@ -40,7 +40,10 @@ app:
   # be refreshed before a sync fails (default 7). Pushed to Bark regardless of
   # the sync_summary gate above, debounced to once per cookie lifetime.
   # trust_expiry_warn_days: 7
-  # Optional embedded Web UI (dashboard + browser 2FA re-auth), upstream 2.0.0.
+  # Upstream 2.1+ also refreshes the trust cookie proactively (default 14 days
+  # before expiry; 0 disables). Keep this larger than trust_expiry_warn_days.
+  # trust_refresh_days: 14
+  # Optional embedded Web UI (dashboard + browser 2FA re-auth), upstream 2.0.0+.
   # SECURITY: it has no login of its own and accepts your Apple ID password over
   # plaintext HTTP, so keep the default 127.0.0.1 unless a trusted reverse proxy
   # (Cloudflare Access / Tailscale / Authelia) supplies auth + TLS in front.

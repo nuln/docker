@@ -82,13 +82,16 @@ def post_message_to_bark(url: str, title: str, message: str) -> bool:
         full_url = f"{full_url}?{parsed.query}"
     try:
         response = requests.get(full_url, timeout=10)
-        # Bark returns JSON {"code": 200, ...} on success.
+        # Bark returns JSON {"code": 200, ...} on success; an HTTP 200 with a
+        # JSON error code (e.g. 400 bad device key) is still a failure.
+        payload = None
         try:
             payload = response.json()
-            if payload.get("code") == 200:
-                return True
         except ValueError:
             pass
+        if isinstance(payload, dict) and "code" in payload and payload.get("code") != 200:
+            LOGGER.error(f"Failed to send Bark notification. Response: {response.text}")
+            return False
         if response.status_code == 200:
             return True
         LOGGER.error(f"Failed to send Bark notification. Response: {response.text}")

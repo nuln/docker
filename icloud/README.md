@@ -7,13 +7,13 @@ An encrypted-credential iCloud backup image, based on [mandarons/icloud-docker](
 The image is built automatically by CI (`.github/workflows/icloud.yml`) for multiple architectures (amd64/arm64) and pushed to:
 
 ```
-ghcr.io/nuln/icloud:2.0.0
+ghcr.io/nuln/icloud:2.5.0
 ```
 
 The version is pinned in `icloud/Dockerfile` (`ARG ICD_VERSION`, not `latest`) so builds are reproducible; bump it deliberately for a new upstream release. To build locally:
 
 ```bash
-docker build -t ghcr.io/nuln/icloud:2.0.0 icloud
+docker build -t ghcr.io/nuln/icloud:2.5.0 icloud
 ```
 
 ## Usage
@@ -28,10 +28,10 @@ docker compose up -d
 First login (required, includes 2FA), run in the container terminal:
 
 ```sh
-su-exec abc icloud --username=yourAppleID --session-directory=/config/session_data
+icloud --username=yourAppleID --session-directory=/config/session_data
 ```
 
-Enter password + 2FA as prompted; after success, restart the container to sync automatically per `sync_interval`.
+Enter password + 2FA as prompted; after success, restart the container to sync automatically per `sync_interval`. (See the fnOS note below on why not to use `su-exec`.)
 
 ## Config
 
@@ -65,11 +65,12 @@ Three event types are pushed:
 | 2FA challenge | Apple demands two-factor auth | always |
 | Trust expiry | `trust_expiry_warn_days` (default 7) before Apple's ~90-day trust cookie expires | always |
 
-- **Sync summary notifies only when data is actually synced**: the threshold is real transferred bytes `bytes_downloaded > 0`. Upstream counts every re-verified/skipped file as `files_downloaded` (shows as "Downloaded: 642 files (0 B)"), but such empty cycles have 0 bytes and Bark **does not push**, avoiding hourly empty-run spam. The 2FA and trust-expiry alerts are exempt and always push.
+- **Sync summary notifies only when data is actually synced**: the threshold is real transferred bytes `bytes_downloaded > 0` (plus upstream's `on_success` / `on_error` / `min_downloads` policy). Upstream 2.4.0 also fixed Drive's file count to compare the disk before/after rather than counting every re-checked file, but gating on bytes keeps Bark silent on 0 B cycles. The 2FA and trust-expiry alerts are exempt and always push.
 - **Trust expiry** is upstream 2.0.0's pre-emptive warning, debounced to once per cookie lifetime, so it is not spammy. Tune the lead time with `app.trust_expiry_warn_days`.
 - **2FA text is deliberately fnOS-safe**: it prints the plain in-container `icloud --session-directory=...` command rather than upstream's `docker exec ... su-exec abc icloud ...`, which fails on unprivileged hosts (no `CAP_SETGID`).
+- **Other auth alerts**: upstream 2.5.0 routes security-key sign-in, missing stored credentials, and failed sign-in alerts through the same `notify.send`; Bark mirrors them with event-specific wording instead of a misleading 2FA command.
 
-### Optional: embedded Web UI (upstream 2.0.0)
+### Optional: embedded Web UI (upstream 2.0.0+, present in 2.5.0)
 
 Off by default; this image inherits it unchanged. When enabled you get a dashboard plus on-device 2FA re-auth, and the 2FA / trust-expiry Bark messages gain a tappable link instead of only the CLI command.
 
@@ -96,8 +97,9 @@ Deployment points:
    ```sh
    chown -R 1000:1001 /your/icloud/dir/config /your/icloud/dir/data
    ```
-2. **PUID / PGID env vars**: you may set `PUID=1000`, `PGID=1001` (recorded only; the actual uid is baked into the image). If your fnOS user uid/gid is not 1000/1001, rebuild the image with `--build-arg APP_UID=xxx APP_GID=xxx`.
-3. **No `privileged` needed**: a normal container runs fine.
+2. **PUID / PGID env vars**: you may set `PUID=1000`, `PGID=1001` (recorded only; the actual uid is baked into the image). If your fnOS user uid/gid is not 1000/1001, rebuild the image with `--build-arg APP_UID=xxx --build-arg APP_GID=xxx`.
+3. **UMASK**: the custom entrypoint applies `UMASK` (default `022`) before starting the app, matching upstream 2.5.0; set `UMASK=002` in `.env` for group-writable files (`664`/`775`). Invalid values fall back to `022` with a warning. Note `docker exec` bypasses the entrypoint, so shells started that way keep Docker's `022` default.
+4. **No `privileged` needed**: a normal container runs fine.
 
 > If you see `Permission denied` after start, first `ls -ld <mount dir>` to confirm ownership is `1000:1001`; if not, fix it with the `chown` above.
 

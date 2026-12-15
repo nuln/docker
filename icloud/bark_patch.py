@@ -5,7 +5,7 @@ after the built-in channels fire, a Bark notification is also sent when
 configured. No upstream files are modified; everything is injected from
 outside, mirroring how encrypted_keyring plugs into keyring via an env var.
 
-Wrapped upstream functions (all three as of icloud-docker 2.0.0):
+Wrapped upstream functions (all three as of icloud-docker 2.5.0):
 
 ============================  =====================  ==========================
 upstream function             Bark message            gated by
@@ -43,11 +43,12 @@ KIND_TRUST_EXPIRING = "trust_expiring"
 def _bytes_downloaded(summary) -> int:
     """Actual bytes transferred this sync cycle.
 
-    Uses bytes_downloaded rather than the file count: upstream counts every
-    file it re-checks/skips as "downloaded" (showing e.g. "642 files (0 B)"),
-    so a non-zero file count with 0 bytes means nothing new was actually
-    fetched. Only real transferred bytes indicate a successful sync with new
-    data -- that's what we want to alert on.
+    Upstream 2.4.0 fixed Drive's files_downloaded count by comparing the disk
+    before and after, so empty cycles no longer look like hundreds of
+    downloads. We still gate on bytes_downloaded > 0: it is the clearest
+    signal that real data moved this cycle, and stays silent for a 0-byte
+    transfer even when a file count is non-zero (empty files or a future
+    counting regression).
     """
     total = 0
     if getattr(summary, "drive_stats", None) is not None:
@@ -61,12 +62,18 @@ def _should_send_bark_sync_summary(config, summary) -> bool:
     """Only push Bark when real data was synced this cycle.
 
     Uses bytes_downloaded as the trigger: an empty cycle (0 B transferred,
-    even if upstream reports hundreds of "downloaded" re-checked files) stays
-    silent. 2FA and trust-expiry alerts are handled separately and always fire.
+    even if upstream reports "downloaded" re-checked files) stays silent.
+    Also honours upstream's on_success / on_error / min_downloads policy so
+    Bark does not bypass a summary the built-in channels were told to skip.
     """
     if not config_parser.get_sync_summary_enabled(config=config):
         return False
-    return _bytes_downloaded(summary) > 0
+    if _bytes_downloaded(summary) <= 0:
+        return False
+    upstream_gate = getattr(notify, "_should_send_sync_summary", None)
+    if callable(upstream_gate) and not upstream_gate(config, summary):
+        return False
+    return True
 
 
 def _get_arg(args, kwargs, name, index):
@@ -92,9 +99,17 @@ def _with_bark(original, kind):
             if not is_configured:
                 return result
 
+            dry_run_idx = {
+                KIND_SUMMARY: 1,
+                KIND_2FA: 2,
+                KIND_TRUST_EXPIRING: 3,
+            }[kind]
+            if _get_arg(args, kwargs, "dry_run", dry_run_idx):
+                return result
+
             if kind == KIND_SUMMARY:
                 # Only notify when real data was downloaded this cycle.
-                summary = _get_arg(args, kwargs, "summary", 1)
+                summary = _get_arg(args, kwargs, "summary", 0)
                 if not _should_send_bark_sync_summary(config, summary):
                     return result
 
@@ -119,7 +134,7 @@ def _extract_message(args, kwargs, kind):
     that actually works there, plus the Web UI link when one is configured.
     """
     if kind == KIND_SUMMARY:
-        summary = _get_arg(args, kwargs, "summary", 1)
+        summary = _get_arg(args, kwargs, "summary", 0)
         if summary is not None:
             try:
                 message, _subject = notify._format_sync_summary_message(summary)
@@ -129,13 +144,13 @@ def _extract_message(args, kwargs, kind):
                 LOGGER.debug("Upstream sync-summary formatter failed", exc_info=True)
         return None
 
-    username = _get_arg(args, kwargs, "username", 1)
+    username = _get_arg(args, kwargs, "username", 0)
 
     if kind == KIND_TRUST_EXPIRING:
-        days_remaining = _get_arg(args, kwargs, "days_remaining", 2)
+        days_remaining = _get_arg(args, kwargs, "days_remaining", 1)
         if days_remaining is None or username is None:
             return None
-        dashboard_url = kwargs.get("dashboard_url")
+        dashboard_url = _get_arg(args, kwargs, "dashboard_url", 4)
         try:
             message, _subject = notify._create_trust_expiring_message(
                 username,
@@ -155,17 +170,51 @@ def _extract_message(args, kwargs, kind):
             message = f"{message} Refresh at {dashboard_url}"
         return message
 
-    # 2FA challenge: notify.send(config, username, last_send, dry_run, region)
+    # 2FA family: notify.send(config, username, last_send, dry_run, region,
+    # dashboard_url, reply_prompt, event). Upstream 2.5.0 uses this same entry
+    # point for missing credentials and failed sign-ins too, so name the event
+    # instead of telling every recipient to run the 2FA command.
     if username is None:
         return None
-    region = kwargs.get("region", "global")
+    region = _get_arg(args, kwargs, "region", 3) or "global"
+    dashboard_url = _get_arg(args, kwargs, "dashboard_url", 4)
+    event = _get_arg(args, kwargs, "event", 6) or "two_factor_required"
     prefix = "" if region == "global" else f"--region={region} "
+
+    if event == "security_key_required":
+        message = (
+            f"iCloud security-key sign-in required for {username}. "
+            "Apple will not send a 6-digit code."
+        )
+        if dashboard_url:
+            message = f"{message} Complete it at {dashboard_url}/auth/security-key"
+        return message
+
+    if event == "password_missing":
+        message = (
+            f"No Apple ID password is stored for {username} and the saved "
+            "session cannot be resumed. Log in again with:\n"
+            f'icloud --session-directory=/config/session_data '
+            f"{prefix}--username={username}"
+        )
+        if dashboard_url:
+            message = f"{message}\nOr sign in at {dashboard_url}/auth"
+        return message
+
+    if event == "sign_in_failed":
+        message = (
+            f"iCloud sign-in failed for {username}. Apple rejected the stored "
+            "credential -- check the Apple ID password or re-authenticate."
+        )
+        if dashboard_url:
+            message = f"{message} Sign in at {dashboard_url}/auth"
+        return message
+
     message = (
         f"iCloud 2FA required for {username}. Run:\n"
         f'icloud --session-directory=/config/session_data '
         f"{prefix}--username={username}"
     )
-    dashboard_url = kwargs.get("dashboard_url")
     if dashboard_url:
         # Web UI is enabled: signing in there is easier than docker exec.
         message = f"{message}\nOr sign in at {dashboard_url}/auth"

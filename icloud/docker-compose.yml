@@ -2,15 +2,18 @@ name: icloud
 
 services:
   icloud:
-    image: ${ICLOUD_IMAGE:-ghcr.io/nuln/icloud:2.0.0}
+    image: ${ICLOUD_IMAGE:-ghcr.io/nuln/icloud:2.5.0}
     container_name: icloud
     restart: unless-stopped
 
     environment:
-      # must match the host user's uid/gid, otherwise the mount has no permission
+      # The image's abc uid/gid is baked at build time (default 1000:1001).
+      # PUID/PGID are accepted for compatibility/documentation only.
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1001}
       - TZ=${TZ:-Asia/Shanghai}
+      # File-creation mask applied by entrypoint.sh before the app starts
+      - UMASK=${UMASK:-022}
       - ENV_CONFIG_FILE_PATH=/config/config.yaml
       # encryption passphrase (fill in .env or export before `docker compose up`)
       - KEYRING_PASSPHRASE=${KEYRING_PASSPHRASE}
